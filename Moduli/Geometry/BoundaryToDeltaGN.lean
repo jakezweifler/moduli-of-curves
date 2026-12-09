@@ -1,6 +1,6 @@
 module
 
-public import Moduli.Curves.PointedBoundaryAtlas
+public import Moduli.Curves.PointedPresentation
 public import Mathlib.FieldTheory.IsAlgClosed.AlgebraicClosure
 
 /-!
@@ -311,12 +311,12 @@ theorem toDeltaGN_unique (C : A.CurveModel) (h : DeltaGN.StableRange g n)
 
 end Atlas
 
-/-- The map for the pointed stable-curve pair over ℂ, using the selected atlas.
-The only numerical input is the stable-range inequality. -/
-def boundaryToDeltaGN (B : BigFppfSite.{0}) (hZ : B.Contains integerBase)
-    (hC : B.Contains (Spec (CommRingCat.of ℂ))) (g n : ℕ) (h : DeltaGN.StableRange g n) :
-    complexBoundary B hZ hC g n h ⟶ DeltaGN g n h :=
-  (complexChart B hZ hC g n h).2.toDeltaGN h
+/-- Specialize the chartwise comparison to the constructed zero-mark complex atlas.
+For arbitrary `n`, `Atlas.CurveModel.toDeltaGN` is the comparison on a given atlas. -/
+def boundaryToDeltaGNZero (B : BigFppfSite.{0}) (hZ : B.Contains integerBase)
+    (hC : B.Contains (Spec (CommRingCat.of ℂ))) (g : ℕ) (h : DeltaGN.StableRange g 0) :
+    (complexChartZero B hZ hC g h).1.boundary ⟶ DeltaGN g 0 h :=
+  (complexChartZero B hZ hC g h).2.toDeltaGN h
 
 end Moduli.Curves.PointedBoundary
 

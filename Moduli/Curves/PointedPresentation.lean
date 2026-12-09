@@ -97,6 +97,13 @@ theorem exists_boundary_atlas_with_scheme_curve_zero (B : BigFppfSite.{0})
   (exists_smooth_boundary_atlas_iff B hZ hC g 0 h).2
     (exists_presentation_with_scheme_curve_zero B hZ hC g h)
 
+/-- Choose the zero-mark atlas together with the scheme model on that same atlas. -/
+def complexChartZero (B : BigFppfSite.{0}) (hZ : B.Contains integerBase)
+    (hC : B.Contains (Spec (CommRingCat.of ℂ))) (g : ℕ) (h : DeltaGN.StableRange g 0) :
+    Σ A : Atlas B hZ (DeltaG.complexBaseObject B hZ hC) g 0, A.CurveModel := by
+  let hex := exists_boundary_atlas_with_scheme_curve_zero B hZ hC g h
+  exact ⟨Classical.choose hex, Classical.choice (Classical.choose_spec hex).2⟩
+
 /-!
 For positive numbers of labels, the unresolved theorem in this module has the
 following statement. The display is documentation.

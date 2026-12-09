@@ -91,14 +91,15 @@ abbrev π := Q.projection.left.hom
 two projections. Full faithfulness recovers it as a map of schemes in the site. -/
 def mark (i : Fin n) : Q.base ⟶ Q.curve :=
   (schemeSpaceFunctor B integerBase hZ).preimage
-    (Q.square.lift (schemeSpaceMap Q.toBase ≫ (family X).mark i) (𝟙 _) (by
-      rw [Category.assoc, (family X).section_comp, Category.comp_id, Category.id_comp]))
+    (Q.square.lift (W := schemeSpace Q.base)
+      (schemeSpaceMap Q.toBase ≫ (family X).mark i) (𝟙 _) (by
+        rw [Category.assoc, (family X).section_comp, Category.comp_id, Category.id_comp]))
 
 theorem mark_toCurve (i : Fin n) :
     schemeSpaceMap (Q.mark i) ≫ Q.toCurve = schemeSpaceMap Q.toBase ≫ (family X).mark i := by
   let F := schemeSpaceFunctor B integerBase hZ
   change F.map (F.preimage _) ≫ Q.toCurve = _
-  rw [F.map_preimage]
+  erw [F.map_preimage]
   exact Q.square.lift_fst _ _ _
 
 @[reassoc (attr := simp)] theorem mark_over (i : Fin n) :
@@ -107,7 +108,7 @@ theorem mark_toCurve (i : Fin n) :
   apply F.map_injective
   rw [F.map_comp, F.map_id]
   change F.map (F.preimage _) ≫ schemeSpaceMap Q.projection = _
-  rw [F.map_preimage]
+  erw [F.map_preimage]
   exact Q.square.lift_snd _ _ _
 
 theorem proper : IsProper Q.π :=
@@ -129,6 +130,8 @@ theorem smooth_iff (v : Q.base.left.1) :
     Q.toBase.left.hom v ∈ smoothFibres X ↔
       ∀ x : Q.curve.left.1, Q.π x = v → x ∈ Q.π.smoothLocus := by
   let _ := Q.locallyFP
+  let _ : LocallyOfFinitePresentation
+      ((BigFppfOver.toScheme B integerBase hZ).map Q.projection) := Q.locallyFP
   let F := (family X).curve
   let m := F.homOfIsPullback B hZ Q.toBase Q.toCurve (schemeSpaceMap Q.projection) Q.square
   let ez := Space.schemePointsHomeomorph B integerBase hZ Q.curve
@@ -151,7 +154,8 @@ theorem smooth_iff (v : Q.base.left.1) :
     apply (Space.isSmoothAt_yoneda_map_iff B integerBase hZ Q.projection x).mpr
     apply hs (ez x)
     apply ev.symm.injective
-    rw [← Space.schemePointsHomeomorph_symm_naturality B integerBase hZ Q.projection]
+    refine (Space.schemePointsHomeomorph_symm_naturality B integerBase hZ
+      Q.projection (ez x)).symm.trans ?_
     change Space.pointsMap B integerBase hZ _ (yoneda.map Q.projection) (ez.symm (ez x)) = _
     simpa only [Homeomorph.symm_apply_apply] using hx
 
@@ -168,7 +172,7 @@ theorem boundary_support [IsLocallyNoetherian (family X).curve.base.left.1] :
   change Q.toBase.left.hom v ∈ (discriminant X).support ↔ _
   rw [mem_range_iff Q.π Q.nodal v]
   have hs := (outside_discriminant X (Q.toBase.left.hom v)).trans (Q.smooth_iff v)
-  simpa only [not_not, not_forall, Classical.not_imp] using not_congr hs
+  simpa only [not_not, not_forall, Classical.not_imp, exists_prop] using not_congr hs
 
 /-- The image of the relative node scheme is closed on the base model. -/
 def nodeImage [IsLocallyNoetherian (family X).curve.base.left.1] : Closeds Q.base.left.1 :=
@@ -186,7 +190,7 @@ theorem boundary_ideal [IsLocallyNoetherian (family X).curve.base.left.1] :
     ((smoothFibres X).compl : Set (family X).curve.base.left.1)
   rw [← Q.boundary_support, Scheme.IdealSheafData.support_comap]
   unfold discriminant
-  rw [Scheme.IdealSheafData.coe_support_vanishingIdeal]
+  rw [TopologicalSpace.Closeds.coe_preimage, Scheme.IdealSheafData.coe_support_vanishingIdeal]
 
 /-- The separated branches cover the actual boundary and their local defining
 ideals are principal. Transversality would additionally assert independence of
@@ -209,7 +213,7 @@ theorem boundary_sheets [IsLocallyNoetherian (family X).curve.base.left.1] (v : 
   let _ : IsLocallyNoetherian V.scheme := LocallyOfFiniteType.isLocallyNoetherian V.toBase
   refine ⟨V, r, W, hW, hd, hc, ?_, ?_⟩
   · rw [← range_on_separated_chart _ _ W hW, ← Q.boundary_support,
-      Scheme.IdealSheafData.support_comap, Scheme.IdealSheafData.support_comap] <;> rfl
+      Scheme.IdealSheafData.support_comap, Scheme.IdealSheafData.support_comap] ; rfl
   · intro i y
     let _ := hc i
     exact principal_on_separated_node_sheet Q.π V.toBase (W i)
@@ -240,6 +244,7 @@ theorem fibre_deformations {k : Type} [Field k] [IsAlgClosed k]
         letI := hp
         HasSeparatingFormalDeformations v.left.hom := by
   let z := Q.fieldPointAt hk x
+  let _ : IsAlgClosed z.carrier := inferInstanceAs (IsAlgClosed k)
   obtain ⟨V, v, m, sq, hgen⟩ := fibreGenus X z
   have standing := CurveFamily.fibre_standing_of_isPrestableCurveFamily (prestable X) sq
   let _ : IsProper v.left.hom := standing.1
@@ -285,7 +290,7 @@ theorem lift_smooth_marks {C S T T' : Scheme.{u}} (p : C ⟶ S)
     [LocallyOfFinitePresentation p] [IsAffine T] [IsAffine T']
     (i : T ⟶ T') (hi : Stacks.Thickenings.IsFirstOrderThickening i)
     (b : T' ⟶ S) {n : ℕ} (a : Fin n → (T ⟶ C))
-    (over : ∀ j, a j ≫ p = i ≫ b)
+    (hOver : ∀ j, a j ≫ p = i ≫ b)
     (smoothAt : ∀ j (x : T), a j x ∈ p.smoothLocus)
     (distinct : ∀ x : T, Function.Injective (fun j => a j x)) :
     ∃ l : Fin n → (T' ⟶ C),
@@ -302,7 +307,7 @@ theorem lift_smooth_marks {C S T T' : Scheme.{u}} (p : C ⟶ S)
     apply top_unique
     intro x _
     exact x.property
-  letI := hv
+  let := hv
   have hr (j : Fin n) : Set.range (a j) ⊆ Set.range U.ι := by
     rw [U.range_ι]
     rintro _ ⟨x, rfl⟩
@@ -313,7 +318,7 @@ theorem lift_smooth_marks {C S T T' : Scheme.{u}} (p : C ⟶ S)
     apply Stacks.Smooth.formallySmoothScheme_of_smooth v
       (inferInstanceAs (IsAffine T)) (inferInstanceAs (IsAffine T')) i hi (a' j) b
     change a' j ≫ U.ι ≫ p = i ≫ b
-    rw [← Category.assoc, ha, over]
+    rw [← Category.assoc, ha, hOver]
   choose l hl hla using lift
   have specializes (j : Fin n) : i ≫ l j ≫ U.ι = a j := by
     rw [← Category.assoc, hla, ha]
@@ -341,6 +346,8 @@ theorem represented_marks_iff {V U : BigFppfOver B integerBase hZ} (p : V ⟶ U)
         (Space.pointsMap B integerBase hZ _ (yoneda.map (σ r)) x)) ↔
     ∀ x : U.left.1, Function.Injective (fun r => (σ r).left.hom x) ∧
       ∀ r, (σ r).left.hom x ∈ p.left.hom.smoothLocus := by
+  let _ : LocallyOfFinitePresentation ((BigFppfOver.toScheme B integerBase hZ).map p) :=
+    inferInstanceAs (LocallyOfFinitePresentation p.left.hom)
   let eu := Space.schemePointsHomeomorph B integerBase hZ U
   let ev := Space.schemePointsHomeomorph B integerBase hZ V
   have nat (r : Fin n) (x : U.left.1) :
@@ -353,7 +360,7 @@ theorem represented_marks_iff {V U : BigFppfOver B integerBase hZ} (p : V ⟶ U)
     constructor
     · intro r s heq
       apply inj
-      rw [nat, nat, heq]
+      exact (nat r x).trans ((congrArg ev.symm heq).trans (nat s x).symm)
     · intro r
       have hr := hs r
       rw [nat] at hr
@@ -416,8 +423,8 @@ theorem stable_of_thickening {X Y : Pointed.Family B hZ n} (a : X ⟶ Y)
     intro K _ _ Z e b
     let i := a.val.baseMap.left.hom
     let f := b.val.baseMap.left.hom
-    letI : IsClosedImmersion i := hi.1
-    letI : IsReduced Z.curve.base.left.1 := isReduced_of_isOpenImmersion e.hom
+    let : IsClosedImmersion i := hi.1
+    let : IsReduced Z.curve.base.left.1 := isReduced_of_isOpenImmersion e.hom
     have ker_le : i.ker ≤ f.ker :=
       (Stacks.LiftInvertible.ker_le_nilradical_of_surjective i hi.2).trans
         (AlgebraicGeometry.nilradical_le_ker_of_isReduced f)

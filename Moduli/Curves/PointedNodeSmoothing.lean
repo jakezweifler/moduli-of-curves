@@ -54,7 +54,7 @@ abbrev smoothingAlgebra (k : Type u) [Field k] :=
 
 theorem smoothingAlgebra_flat (k : Type u) [Field k] :
     Module.Flat (Polynomial k) (smoothingAlgebra k) := by
-  letI := syntomic_nodalChartRing (Polynomial.X : Polynomial k)
+  let := syntomic_nodalChartRing (Polynomial.X : Polynomial k)
   infer_instance
 
 /-- Base change of the parameter line, including its closed and generic fibres. -/
@@ -97,7 +97,7 @@ def nonzeroFibreEquiv {k : Type u} [Field k] (c : k) (hc : c ≠ 0) :
 
 theorem nonzeroFibre_smooth {k : Type u} [Field k] (c : k) (hc : c ≠ 0) :
     Algebra.Smooth k (nodalChartRing k c) := by
-  letI := smooth_nodalChartRing_one k
+  let := smooth_nodalChartRing_one k
   let e := (nonzeroFibreEquiv c hc).symm
   exact ⟨Algebra.FormallySmooth.of_equiv e, Algebra.FinitePresentation.equiv e⟩
 
@@ -359,9 +359,9 @@ theorem smoothNodes [Finite ι] (hdim : topologicalKrullDim X.left ≤ 1)
         (X.left.presheaf.stalk (p i)) ≃ₐ[k] CompletedSplitNode k) (c : ι → k),
     ∃ s : (schemeDeformationCategoryProjection (Λ := k) X).Fiber (tangentBase k),
       ∀ i, Nonempty (restrictedCurveTangent X p s i ≅ formalTangent (e i) (c i)) := by
-  letI : IsLocallyNoetherian X.left := LocallyOfFiniteType.isLocallyNoetherian X.hom
-  let O := fun i => X.left.presheaf.stalk (p i)
-  letI : ∀ i, Algebra k (O i) := fun i => stalkAlgebraOver X (p i)
+  let : IsLocallyNoetherian X.left := LocallyOfFiniteType.isLocallyNoetherian X.hom
+  let O : ι → Type u := fun i => X.left.presheaf.stalk (p i)
+  let : ∀ i, Algebra k (O i) := fun i => stalkAlgebraOver X (p i)
   let R := fun i => AdicCompletion (maximalIdeal (O i)) (O i)
   have schemeDeformations := isDeformationCategory_schemeDeformationCategoryProjection (Λ := k) X
   let b := isCofiberedInGroupoids_pi_ringDeformation (Λ := k) (k := k) O

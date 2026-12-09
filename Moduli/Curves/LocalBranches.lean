@@ -3,6 +3,7 @@ module
 public import StacksFrontier.AlgebraicGeometry.Morphisms.Normalization.EtaleBaseChange
 public import StacksFrontier.AlgebraicGeometry.Morphisms.Birational.Stability
 public import StacksFrontier.AlgebraicGeometry.Morphisms.Unramified.Diagonal
+public import StacksFrontier.AlgebraicGeometry.Morphisms.Unramified.Properties
 public import StacksFrontier.AlgebraicGeometry.Morphisms.Normalization.UniversalHomeomorphism
 public import StacksFrontier.Topology.Dimension.Krull
 public import StacksFrontier.AlgebraicGeometry.NormalProperModel.Basic
@@ -15,7 +16,7 @@ public import Mathlib.AlgebraicGeometry.AlgClosed.Basic
 public import StacksFrontier.AlgebraicGeometry.Spaces.SchemeAsSpaceYoneda
 public import StacksFrontier.RingTheory.NormalCrossingsChart.RegularQuotientDescent
 public import Moduli.Curves.NodeDiscriminant
-public import Moduli.Geometry.BoundaryToDeltaG
+public import Moduli.Geometry.FibreIncidence
 public import Moduli.Curves.BoundaryAtlas
 public import StacksFrontier.AlgebraicGeometry.Quot.C1590Private.CurveFamilyEtaleSchemeChartsProof
 public import StacksFrontier.AlgebraicGeometry.Stacks.SmoothAlgebraicStackBaseChange
@@ -66,6 +67,7 @@ public import StacksFrontier.RingTheory.Henselian.Pair.NilpotentFactorization
 public import StacksFrontier.Deformation.Examples.Geometric.Henselization
 public import StacksFrontier.Deformation.Smooth.Pi
 public import StacksFrontier.Deformation.TangentSpace.Functor
+public import StacksFrontier.Deformation.Examples.Geometric.SchemesCofibered
 public import StacksFrontier.Deformation.Examples.Geometric.SchemesDeformationCategory
 public import StacksFrontier.Deformation.LiftsOfObjects.Smoothness.Criterion
 public import StacksFrontier.RingTheory.CompleteIntersection.BaseChange
@@ -94,15 +96,16 @@ Consequently the normalization of the reduced boundary has one geometric point
 for each node, including self-nodes. The marked lift to the universal family
 uses the quotient atlas.
 
-The final section defines `toDeltaGComplex` using five admitted graph lemmas:
-the genus and stability of the fibre graph, specialization under smoothing,
-compatibility with forgetting labels, and invariance on atlas overlaps.
+The final section constructs the unmarked boundary atlas from these local
+equations and proves that its geometric fibre graph is connected.
 -/
 
 @[expose] public noncomputable section
 
 open CategoryTheory CategoryTheory.Limits AlgebraicGeometry TopologicalSpace
 open Moduli.CGP Moduli.CGP.DeltaG
+
+attribute [local instance] Space.pointTopology
 
 universe u v w v₁ w₁ v₂ w₂ v₃ w₃
 
@@ -160,8 +163,8 @@ theorem origin_kernel : (originInChart t).ker = relativeSingularIdeal (nodeFamil
   rw [ideal_relativeSingularIdeal_specMap_nodalChartRing, hon, hon]
   have hspan : Ideal.span {e.symm (nodalGen R t 0), e.symm (nodalGen R t 1)} =
       (coordinateIdeal t).comap e := by
-    rw [← Ideal.map_symm]
-    simp [coordinateIdeal, Ideal.map_span]
+    refine Eq.trans ?_ (Ideal.map_symm (I := coordinateIdeal t) e)
+    simp only [coordinateIdeal, Ideal.map_span, Set.image_insert_eq, Set.image_singleton]
   rw [hspan, ← hker]
   ext a
   change (originInChart t).appTop a = 0 ↔ atOrigin t (e a) = 0
@@ -1224,7 +1227,8 @@ theorem singularMap_pullback {C' C U' U : Scheme.{u}} {f : C ⟶ U} [LocallyOfFi
 /-- Properness of the curve prevents extra nodes from escaping the local charts. -/
 theorem finite_singularMap {C U : Scheme.{u}} (f : C ⟶ U) [IsProper f]
     (hf : IsAtWorstNodalOfRelativeDimensionOne f) : IsFinite (singularMap f) := by
-  let _ : Unramified (singularMap f) := hf.2
+  let : Unramified (singularMap f) := hf.2
+  let : LocallyQuasiFinite (singularMap f) := locallyQuasiFinite_of_unramified _
   exact IsFinite.of_isProper_of_locallyQuasiFinite (singularMap f)
 
 /-- The *total* incidence of a proper nodal curve separates into closed
@@ -1415,7 +1419,7 @@ end DiscriminantChart
 
 section PrincipalSheets
 
-open Stacks Stacks.NodalEtaleLocalStructure NodeDiscriminant
+open Stacks Stacks.Divisors Stacks.NodalEtaleLocalStructure NodeDiscriminant
 
 theorem principal_of_local_flat_map {R S : Type u} [CommRing R] [CommRing S] [IsLocalRing R]
     [IsLocalRing S] [Algebra R S] [IsLocalHom (algebraMap R S)] [Module.Flat R S]
@@ -2170,8 +2174,11 @@ theorem fibreIdeal_eq [LocallyOfFinitePresentation f] :
   let : IsReduced N := by
     apply +allowSynthFailures isReduced_of_isReduced_stalk
     intro z
-    have := (Stacks.Curves.isField_stalk_of_unramified_over_field k (singularMap f) z).isDomain
-    infer_instance
+    have reduced (R : Type) [CommRing R] (h : IsField R) : _root_.IsReduced R := by
+      let : IsDomain R := h.isDomain
+      infer_instance
+    exact reduced (N.presheaf.stalk z)
+      (Stacks.Curves.isField_stalk_of_unramified_over_field k (singularMap f) z)
   apply Scheme.IdealSheafData.eq_vanishingIdeal_of_isReduced_subscheme
   ext x
   change x ∈ ((relativeSingularIdeal f).support : Set C) ↔ ¬ (f.stalkMap x).hom.FormallySmooth
@@ -2222,6 +2229,7 @@ end Fibre
 section SimultaneousCurve
 
 open IsLocalRing Deformation Deformation.Examples
+open NodeDiscriminant (reduction)
 
 attribute [local instance 100] henselizationAlgebra
 
@@ -2331,6 +2339,7 @@ theorem dualSpec_firstOrder (k : Type u) [Field k] :
     (by simp only [DualNumber.snd_mul, ha, hc, zero_mul, mul_zero, add_zero, TrivSqZeroExt.snd_zero])
 
 
+omit [IsSeparated X.hom] [QuasiCompact X.hom] in
 /-- At a rational point of the special fibre, sections of the original
 scheme deformation are exactly the marked sections of its completed stalk
 deformation in 0DZP. In particular a change of split coordinates cannot
@@ -2365,7 +2374,7 @@ theorem pointPersists_iff_completedCurveTangent
     dsimp only
     intro e
     let R := X.left.presheaf.stalk (x (closedPoint k))
-    letI : Algebra k R := stalkAlgebraOver X (x (closedPoint k))
+    let : Algebra k R := stalkAlgebraOver X (x (closedPoint k))
     let t : (pointedLocalBase k R).Fiber (tangentBase k) := ⟨stalkDeformation (Λ := k) X _ s.1, s.2⟩
     exact (pointPersists_iff_stalkDeformation X s x).trans
       ((tangentSection_on_local_chain (formalNodeOrigin e) (formalNodeOrigin_ground e)
@@ -2386,9 +2395,9 @@ theorem exists_curve_with_formal_sections [Finite ι] (hdim : topologicalKrullDi
       (X.left.presheaf.stalk (p i)) ≃ₐ[k] CompletedSplitNode k) (t : ι → k),
     ∃ s : (schemeDeformationCategoryProjection (Λ := k) X).Fiber (tangentBase k), ∀ i,
       TangentSection (formalNodeOrigin (e i)) (restrictedCurveTangent X p s i) ↔ t i = 0 := by
-  letI : IsLocallyNoetherian X.left := LocallyOfFiniteType.isLocallyNoetherian X.hom
-  let O := fun i => X.left.presheaf.stalk (p i)
-  letI : ∀ i, Algebra k (O i) := fun i => stalkAlgebraOver X (p i)
+  let : IsLocallyNoetherian X.left := LocallyOfFiniteType.isLocallyNoetherian X.hom
+  let O : ι → Type u := fun i => X.left.presheaf.stalk (p i)
+  let : ∀ i, Algebra k (O i) := fun i => stalkAlgebraOver X (p i)
   let R := fun i => AdicCompletion (maximalIdeal (O i)) (O i)
   let a := schemeDeformationCategoryProjection_cofiberedInGroupoids (Λ := k) X
   let b := isCofiberedInGroupoids_pi_ringDeformation (Λ := k) (k := k) O
@@ -2402,10 +2411,9 @@ theorem exists_curve_with_formal_sections [Finite ι] (hdim : topologicalKrullDi
   have surj := ((isSmooth_iff_differential_surjective_and_lifts
     (isDeformationCategory_schemeDeformationCategoryProjection (Λ := k) X)
     (isDeformationCategory_pi_ringDeformation (Λ := k) (k := k) O) F).mp chain.1).1
-  dsimp only
-  intro e t
-  exact exists_object_with_formal_sections R a b c d F G H surj chain.2.2.1.surjective
-    chain.2.2.2.2.surjective e t
+  exact fun e t =>
+    exists_object_with_formal_sections R a b c d F G H surj
+      chain.2.2.1.surjective chain.2.2.2.2.surjective e t
 
 end SimultaneousCurve
 
@@ -2413,6 +2421,7 @@ end SimultaneousCurve
 section NodalCurveTangent
 
 open IsLocalRing Deformation Deformation.Examples
+open NodeDiscriminant (reduction)
 
 variable {k : Type} [Field k] [IsAlgClosed k] {C : Scheme}
     (f : C ⟶ Spec (.of k)) [IsProper f]
@@ -2427,6 +2436,7 @@ def splitStalkCoordinates (hn : IsAtWorstNodalOfRelativeDimensionOne f)
     AdicCompletion (maximalIdeal (C.presheaf.stalk i.val)) (C.presheaf.stalk i.val)
       ≃ₐ[k] CompletedSplitNode k := by
   letI : C.Over (Spec (.of k)) := ⟨f⟩
+  letI : LocallyOfFiniteType (C ↘ Spec (.of k)) := inferInstanceAs (LocallyOfFiniteType f)
   have hc := closed_node f hn i
   have ht : Stacks.Curves.IsNode k C i.val := (h i.val hc).resolve_left
     (fun hs => i.property (InfinitesimalLifting.SmoothAt.formallySmooth_stalkMap f i.val hs))
@@ -2461,9 +2471,9 @@ theorem hasSeparatingFormalDeformations_of_nodal (hn : IsAtWorstNodalOfRelativeD
     HasSeparatingFormalDeformations f := by
   classical
   let X := Over.mk f
-  letI : IsProper X.hom := ‹IsProper f›
+  let : IsProper X.hom := ‹IsProper f›
   let _ := finite_nodes f hn
-  letI : ∀ i : FibreNodes f, Algebra k (C.presheaf.stalk i.val) := fun i => stalkAlgebraOver X i.val
+  let : ∀ i : FibreNodes f, Algebra k (C.presheaf.stalk i.val) := fun i => stalkAlgebraOver X i.val
   let e := splitStalkCoordinates f hn hd h
   refine ⟨e, fun j => ?_⟩
   have hs (z : C) (hz : z ∉ Set.range (fun i : FibreNodes f => i.val)) : z ∈ f.smoothLocus := by
@@ -2485,12 +2495,14 @@ def HasSeparatingCurveDeformations : Prop :=
       (PointPersists (tangentFamilyMap s) (Spec.map (CommRingCat.ofHom (reduction k)))
         (𝟙 _) (x ≫ s.1.specialMap) ↔ i ≠ j)
 
+
+omit [IsAlgClosed k] in
 theorem HasSeparatingFormalDeformations.curve (h : HasSeparatingFormalDeformations f) :
     HasSeparatingCurveDeformations f := by
   let X := Over.mk f
-  letI : IsProper X.hom := ‹IsProper f›
+  let : IsProper X.hom := ‹IsProper f›
   let p := fun i : FibreNodes f => i.val
-  letI : ∀ i, Algebra k (X.left.presheaf.stalk (p i)) := fun i => stalkAlgebraOver X (p i)
+  let : ∀ i, Algebra k (X.left.presheaf.stalk (p i)) := fun i => stalkAlgebraOver X (p i)
   obtain ⟨e, h⟩ := h
   unfold HasSeparatingCurveDeformations
   dsimp only
@@ -3102,7 +3114,10 @@ def normalizedBranchesAt {V : Scheme.{u}} [IsLocallyNoetherian V]
   let _ : IsLocallyNoetherian D.subscheme := LocallyOfFiniteType.isLocallyNoetherian D.subschemeι
   let a := fun i => (t i : V.presheaf.stalk (D.subschemeι y))
   let f := D.subschemeι.stalkMap y
-  let _ : IsClosedImmersion (Spec.map f) := .spec_of_surjective _ (D.subschemeι.stalkMap_surjective y)
+  letI : IsClosedImmersion (Spec.map f) := .spec_of_surjective _ (D.subschemeι.stalkMap_surjective y)
+  have monoOfClosed {X Y : Scheme.{u}} (i : X ⟶ Y) [IsClosedImmersion i] : Mono i :=
+    inferInstance
+  letI : Mono (Spec.map f) := monoOfClosed _
   let H := normalization_at_node_product D y hreg t tests pointed persists smooths equation
   let e := Classical.choose H
   let q := (restrictToSheets a).comp (Ideal.Quotient.mk _)
@@ -3524,7 +3539,7 @@ theorem classifiedFamily_of_markedLift {C D Y : Type*} [Category C] [Category D]
   let s := toAtlasIdentity (Over.mk t)
   let u : (F.obj (Over.mk t)).y ⟶ (F.obj (Over.mk (𝟙 U))).y := K.map s
   have hu₀ : (Over.forget U ⋙ b).IsHomLift (b.map t) s := .map s
-  letI hu : p.IsHomLift (b.map t) u :=
+  let hu : p.IsHomLift (b.map t) u :=
     (Functor.isHomLift_map_iff_of_comp_eq _ p K hK _ s).mpr hu₀
   let _ := hp.isStronglyCartesian_homLift (b.map t) a
   let w := Functor.IsCartesian.map p (b.map t) a u
@@ -3612,12 +3627,14 @@ normalization or about an equation for the union. -/
 def HasMarkedSheetTests {N V : Scheme.{u}} (π : N ⟶ V) {r : ℕ} (W : Fin r → N.Opens) : Prop :=
   ∀ z : V, Nonempty (SheetsAt π W z) →
     let R := V.presheaf.stalk z
-    let K := AlgebraicClosure (ResidueField R)
+    letI : Algebra (ResidueField R) (AlgebraicClosure (ResidueField R)) :=
+      @AlgebraicClosure.instAlgebra (ResidueField R) _ (ResidueField R) _ (Algebra.id _)
     IsRegularLocalRing R ∧ ∃ (m : ℕ) (e : Fin m ≃ SheetsAt π W z) (a : Fin m → maximalIdeal R),
       (∀ i, AlgebraicGeometry.IdealSheafData.stalk ((W (e i).val).ι ≫ π).ker z =
         Ideal.span {(a i : R)}) ∧
-      ∃ t : Fin m → R →+* DualNumber K,
-        (∀ i b, (t i b).fst = algebraMap (ResidueField R) K (residue R b)) ∧
+      ∃ t : Fin m → R →+* DualNumber (AlgebraicClosure (ResidueField R)),
+        (∀ i b, (t i b).fst =
+          algebraMap (ResidueField R) (AlgebraicClosure (ResidueField R)) (residue R b)) ∧
         (∀ i j, i ≠ j → (t i (a j)).snd = 0) ∧ (∀ i, (t i (a i)).snd ≠ 0)
 
 /-- An étale neighbourhood for the entire finite incidence, with disjoint
@@ -3655,14 +3672,17 @@ theorem nodeParameters_of_markedSheetTests {N V : Scheme.{u}} (D : V.IdealSheafD
   intro z hz
   let s (i : Fin r) := (W i).ι ≫ π
   have him (i : Fin r) : ((s i).ker.support : Set V) = Set.range (s i) := by
-    let _ := hc i
+    let : IsClosedImmersion (s i) := hc i
+    have qc {X Y : Scheme.{u}} (f : X ⟶ Y) [IsClosedImmersion f] : QuasiCompact f := inferInstance
+    let : QuasiCompact (s i) := qc _
     rw [Scheme.Hom.support_ker]
     exact (s i).isClosedEmbedding.isClosed_range.closure_eq
   obtain ⟨i₀, hi₀⟩ := Set.mem_iUnion.mp (hs ▸ (show z ∈ (D.support : Set V) from hz))
   let J := SheetsAt π W z
   have hJ : Nonempty J := ⟨⟨i₀, hi₀⟩⟩
   obtain ⟨hR, m, e, a, ha, t, hres, hoff, hon⟩ := ht z hJ
-  obtain ⟨w, hw, h₀, h₁⟩ := NodeDiscriminant.descend_separating_tests _ a t hres hoff hon
+  obtain ⟨w, hw, h₀, h₁⟩ := NodeDiscriminant.descend_separating_tests
+    (algebraMap (V.residueField z) (AlgebraicClosure (V.residueField z))) a t hres hoff hon
   refine ⟨hR, m, (e.symm ⟨i₀, hi₀⟩).pos, a, ?_, fun i => ⟨w i, hw i, h₁ i, h₀ i⟩⟩
   rw [stalk_vanishing_set, hs]
   apply Set.ext
@@ -3708,7 +3728,9 @@ theorem smoothableSheets_of_transverse {N U : Scheme.{u}} (n : N ⟶ U)
   obtain ⟨hreg, m, e, a, ha, ts, hr, h0, h1⟩ := ht (s y) ⟨idx⟩
   let j := e.symm idx
   have hji : (e j).val = i := congrArg Subtype.val (e.apply_symm_apply idx)
-  obtain ⟨w, hw, _, hne⟩ := NodeDiscriminant.descend_separating_tests _ a ts hr h0 h1
+  obtain ⟨w, hw, _, hne⟩ := NodeDiscriminant.descend_separating_tests
+    (algebraMap (V.scheme.residueField (s y)) (AlgebraicClosure (V.scheme.residueField (s y))))
+    a ts hr h0 h1
   refine ⟨V.scheme, p, V.etale_toBase, W i, y, hpt, hc i, hreg, a j, ?_, w j, hw j, hne j⟩
   let _ : IsClosedImmersion s := hc i
   obtain ⟨O, hy⟩ := exists_affineOpens_mem (s y)
@@ -3779,7 +3801,7 @@ theorem markedSheetTests_of_arcs {N V : Scheme.{u}} (π : N ⟶ V) {r : ℕ} (W 
   let J := SheetsAt π W z
   let R := V.presheaf.stalk z
   let K := AlgebraicClosure (V.residueField z)
-  let σ := algebraMap (V.residueField z) K
+  let σ : V.residueField z →+* K := algebraMap _ (AlgebraicClosure (V.residueField z))
   let ρ := NodeDiscriminant.reduction K
   let _ : IsLocalRing (DualNumber K) := ⟨fun hb => by
     rcases IsLocalRing.isUnit_or_isUnit_of_add_one (congrArg TrivSqZeroExt.fst hb) with h | h
@@ -4153,7 +4175,7 @@ theorem genericSingle_of_unique_over_generic {N V : Scheme.{u}} (D : V.IdealShea
     let η := genericPoints.ofComponent Z
     have hη : η.val ⤳ q := specializes_iff_mem_closure.mpr
       ((genericPoints.isGenericPoint_ofComponent Z).symm ▸ mem_irreducibleComponent)
-    have hey : a η.val = y := (mem_genericPoints_iff_forall_specializes_eq _).mp hY _
+    have hey : a η.val = y := (TopologicalSpace.mem_genericPoints_iff_forall_specializes_eq _).mp hY _
       (hqy ▸ (hη.map a.continuous))
     exact hey ▸ hx _ η.property
   · intro k _ _ b c he
@@ -4359,6 +4381,12 @@ theorem etale_toAtlas : Etale Q.toAtlas := by
   change Etale (Q.baseMap.left.hom ≫ (A.testBaseIso (Over.mk (𝟙 A.U))).hom)
   infer_instance
 
+theorem locallyOfFiniteType_toAtlas : LocallyOfFiniteType Q.toAtlas := by
+  have finiteTypeOfEtale {X Y : Scheme} (f : X ⟶ Y) [Etale f] : LocallyOfFiniteType f :=
+    inferInstance
+  let := Q.etale_toAtlas
+  exact finiteTypeOfEtale Q.toAtlas
+
 theorem proper : IsProper Q.π :=
   A.universalFamily.isProper_toScheme_map_of_isPullback_schemeSpaceMap Q.cartesian
 
@@ -4371,12 +4399,15 @@ theorem nodal : IsAtWorstNodalOfRelativeDimensionOne Q.π :=
 theorem locallyFP : LocallyOfFinitePresentation Q.π :=
   A.universalFamily.locallyOfFinitePresentation_toScheme_map_of_isPullback Q.cartesian
 
+attribute [local instance] Space.pointTopology
 /-- Detect membership in the smooth open of the actual atlas by checking all
 points of the scheme fibre in this chart. This also treats nonclosed points. -/
 theorem smooth_iff (v : Q.base.left.1) :
     letI := Q.locallyFP
     Q.toAtlas v ∈ A.smoothOpen ↔ ∀ x : Q.curve.left.1, Q.π x = v → x ∈ Q.π.smoothLocus := by
   let _ := Q.locallyFP
+  let _ : LocallyOfFinitePresentation
+      ((BigFppfOver.toScheme B integerBase hZ).map Q.projection) := Q.locallyFP
   let e := A.testBaseIso (Over.mk (𝟙 A.U))
   let ez := Space.schemePointsHomeomorph B integerBase hZ Q.curve
   let ev := Space.schemePointsHomeomorph B integerBase hZ Q.base
@@ -4400,9 +4431,12 @@ theorem smooth_iff (v : Q.base.left.1) :
     apply (Space.isSmoothAt_yoneda_map_iff B integerBase hZ Q.projection x).mpr
     apply hs (ez x)
     apply ev.symm.injective
-    rw [← Space.schemePointsHomeomorph_symm_naturality B integerBase hZ Q.projection]
-    change Space.pointsMap B integerBase hZ _ (yoneda.map Q.projection) (ez.symm (ez x)) = _
-    simpa only [Homeomorph.symm_apply_apply] using hx
+    have hn := Space.schemePointsHomeomorph_symm_naturality
+      B integerBase hZ Q.projection (ez x)
+    change Space.pointsMap B integerBase hZ _ (yoneda.map Q.projection)
+      (ez.symm (ez x)) = ev.symm (Q.π (ez x)) at hn
+    rw [Homeomorph.symm_apply_apply] at hn
+    exact hn.symm.trans hx
 
 /-- The reduced moduli boundary and the image of the finite node incidence
 have exactly the same points on the chosen chart. -/
@@ -4410,14 +4444,15 @@ theorem boundary_support [IsLocallyNoetherian A.U.left.1] :
     ((A.divisor.comap Q.toAtlas).support : Set Q.base.left.1) = Set.range (singularMap Q.π) := by
   classical
   let _ := Q.locallyFP
-  let _ := Q.etale_toAtlas
-  let _ : IsLocallyNoetherian Q.base.left.1 := LocallyOfFiniteType.isLocallyNoetherian Q.toAtlas
+  let : IsLocallyNoetherian Q.base.left.1 :=
+    @LocallyOfFiniteType.isLocallyNoetherian Q.base.left.1 A.U.left.1
+      Q.toAtlas Q.locallyOfFiniteType_toAtlas ‹IsLocallyNoetherian A.U.left.1›
   rw [Scheme.IdealSheafData.support_comap]
   ext v
   change Q.toAtlas v ∈ A.divisor.support ↔ _
   rw [mem_range_iff Q.π Q.nodal v]
   have hs := (A.outside_divisor (Q.toAtlas v)).trans (Q.smooth_iff v)
-  simpa only [not_not, not_forall, Classical.not_imp] using not_congr hs
+  simpa only [not_not, not_forall, Classical.not_imp, exists_prop] using not_congr hs
 
 /-- After an étale refinement the actual reduced boundary is the union of
 the images of disjoint node sheets. Different sheets can meet in the base. -/
@@ -4437,7 +4472,7 @@ theorem boundary_sheets [IsLocallyNoetherian A.U.left.1] (v : Q.base.left.1) :
 
 /-- The geometric point of the universal stable family determined by a
 field-valued point of this particular chart. -/
-def fieldPointAt {k : Type} [Field k] (hk : B.Contains (Spec (.of k)))
+abbrev fieldPointAt {k : Type} [Field k] (hk : B.Contains (Spec (.of k)))
     (x : Spec (.of k) ⟶ Q.base.left.1) :
     Space.FieldValuedPoint B integerBase hZ (schemeSpace A.universalFamily.base).obj :=
   let p := x ≫ Q.baseMap.left.hom
@@ -4482,6 +4517,7 @@ theorem exists_fibre_with_formal_sections {k : Type} [Field k] [IsAlgClosed k]
         letI := hp
         HasSeparatingFormalDeformations v.left.hom := by
   let z := Q.fieldPointAt hk x
+  let : IsAlgClosed z.carrier := inferInstanceAs (IsAlgClosed k)
   obtain ⟨V, v, m, sq, hgen⟩ := A.universalFamily_stable.2 z
   have standing := CurveFamily.fibre_standing_of_isPrestableCurveFamily A.universalFamily_stable.1.1 sq
   let _ : IsProper v.left.hom := standing.1
@@ -4528,26 +4564,6 @@ theorem Chart.liftStableFamily {B : BigFppfSite.{0}} {hZ : B.Contains integerBas
     (liftsFamilies_of_relativelySmooth A.map
       (Stack.isRelativelySmooth_of_isRelativelyEtale B S.left.1 S.left.2 A.map A.etale) i hi)
 
-/-- The node sheets cover exactly the boundary of the chosen Stacks presentation
-of the stable-curve stack over ℂ. The chart, the nodes and their immersions are
-all supplied by the conclusion. This theorem only uses local Noetherianity of
-the pre-existing atlas; it does not use its normal-crossings assertion. -/
-theorem complexBoundary_branchCharts (B : BigFppfSite.{0}) (hZ : B.Contains integerBase)
-    (hC : B.Contains (Spec (CommRingCat.of ℂ))) (g : ℕ) (hg : 2 ≤ g) :
-    let P := complexPresentation B hZ hC g hg
-    ∀ u : P.U.left.1, ∃ (Q : P.familyChart.SchemeChart) (v : Q.base.left.1),
-      Q.toAtlas v = u ∧ ∃ (V : EtaleNeighborhood Q.base.left.1 v) (n : ℕ)
-        (W : Fin n → (pullback (singularMap Q.π) V.toBase).Opens),
-        sSup (Set.range W) = ⊤ ∧ Pairwise (fun i j => Disjoint (W i) (W j)) ∧
-        (∀ i, IsClosedImmersion ((W i).ι ≫ pullback.snd (singularMap Q.π) V.toBase)) ∧
-        ((P.divisor.comap (V.toBase ≫ Q.toAtlas)).support : Set _) =
-          ⋃ i, Set.range ((W i).ι ≫ pullback.snd (singularMap Q.π) V.toBase) := by
-  let P := complexPresentation B hZ hC g hg
-  let _ : IsLocallyNoetherian P.U.left.1 := complexChart_locallyNoetherian B hZ hC g hg
-  intro u
-  obtain ⟨Q, v, hv⟩ := P.familyChart.exists_schemeChart u
-  exact ⟨Q, v, hv, Q.boundary_sheets v⟩
-
 /-- The actual étale chart of the stable open lifts pointed deformations across
 small extensions at finite-type field points (07WK). The target is the small
 stack model identified with stable families by `StableOpen.familiesOver`. -/
@@ -4560,10 +4576,15 @@ theorem complexChart_lifts_deformations (B : BigFppfSite.{0}) (hZ : B.Contains i
       (CatFiberedInGroupoids.homFunctor A.map) (CatFiberedInGroupoids.homFunctor_comp_p A.map) := by
   let S := integerSiteObject B hZ hC
   let A := complexChart B hZ hC g
-  let _ : IsLocallyNoetherian S.left.1 := isLocallyNoetherian_Spec.mpr inferInstance
-  exact Deformation.Artin.isSmoothOnPredeformationCategories_of_isRelativelySmooth B S.left.1
-    S.left.2 A.map (Stack.isRelativelySmooth_of_isRelativelyEtale B S.left.1 S.left.2 A.map A.etale)
+  let : IsLocallyNoetherian S.left.1 := isLocallyNoetherian_Spec.mpr inferInstance
+  change Deformation.Artin.IsSmoothOnPredeformationCategories B S.left.1 S.left.2
+    (Over.forget A.U) ((stableOpen B hZ g).over S).val.val.p
+    (CatFiberedInGroupoids.homFunctor A.map) (CatFiberedInGroupoids.homFunctor_comp_p A.map)
+  intro Λ k _ _ _ iΛ x₀ hx₀ hft hqc hOpen
+  exact @Deformation.Artin.isSmoothOnPredeformationCategories_of_isRelativelySmooth B S.left.1
+    S.left.2 _ _ _ A.map (Stack.isRelativelySmooth_of_isRelativelyEtale B S.left.1 S.left.2 A.map A.etale)
     (fun {X Y} m hm => Space.formallySmooth_of_isSmooth_unconditional X.2 Y.2 m.hom hm)
+    Λ k _ _ _ iΛ x₀ hx₀ hft hqc hOpen
 
 end Moduli.Curves.BoundaryAtlas
 
@@ -4600,10 +4621,13 @@ theorem quotientAtlas_lifts_deformations [IsLocallyNoetherian S.left.1] :
        (inferInstanceAs (Smooth P.s.left.hom)),
      (Space.isSmooth_yoneda_map_iff B S.left.1 S.left.2 P.t).2
        (inferInstanceAs (Smooth P.t.left.hom))⟩
-  exact Deformation.Artin.isSmoothOnPredeformationCategories_of_isRelativelySmooth B
-    S.left.1 S.left.2 (Stack.quotientStackProjectionHom P.realization)
+  dsimp only
+  intro Λ k _ _ _ iΛ x₀ hx₀ hft hqc hOpen
+  exact @Deformation.Artin.isSmoothOnPredeformationCategories_of_isRelativelySmooth B
+    S.left.1 S.left.2 _ _ _ (Stack.quotientStackProjectionHom P.realization)
     (Stack.QuotientAtlas.isRelativelySmooth hs)
     (fun {X Y} m hm => Space.formallySmooth_of_isSmooth_unconditional X.2 Y.2 m.hom hm)
+    Λ k _ _ _ iΛ x₀ hx₀ hft hqc hOpen
 
 /-- Every square-zero deformation of a stable family with a given special
 point on the quotient atlas is induced by a lift of that very point. The
@@ -4643,6 +4667,7 @@ namespace Moduli.CGP.DeltaG.StableCurveBoundaryAtlas.GeometricLift
 
 open Moduli.Curves.LocalBranches
 
+
 variable {B : BigFppfSite.{0}} {hZ : B.Contains integerBase}
   {S : BigFppfOver B integerBase hZ} {g : ℕ}
   {A : StableCurveBoundaryAtlas B hZ S g} {I : Labelsᵒᵖ} {x : A.Tuple I} (l : A.GeometricLift I x)
@@ -4660,38 +4685,54 @@ theorem dimension_fibre : topologicalKrullDim l.fibre.schemeObject.left.1 = 1 :=
 as Stacks' deformation functor. Both comparisons have identity underlying
 scheme maps and the original cartesian square is retained. -/
 theorem stable_schemeFibre :
-    letI := l.proper_fibreMap
+    letI : IsProper (Over.mk l.fibreMap).hom := l.proper_fibreMap
     IsStableCurveFamilyOfFibreGenus B hZ g (curveFamilyOfScheme (Over.mk l.fibreMap)
       B hZ l.contained l.dimension_fibre.le) := by
-  let _ := l.proper_fibreMap
+  let : IsProper (Over.mk l.fibreMap).hom := l.proper_fibreMap
   let e := integerPresentationIso l.fibre.schemeObject
   let b := integerPresentationIso l.fieldPoint.siteObject
   let u := integerSiteMap B hZ l.fibre.schemeObject.left.2 l.contained l.fibreMap
   have h : e.hom ≫ l.fibre.proj = u ≫ b.hom := by
     apply Over.OverMorphism.ext
-    apply ObjectProperty.hom_ext
-    change 𝟙 _ ≫ l.fibreMap = l.fibreMap ≫ 𝟙 _
-    simp
-  have sq : IsPullback (schemeSpaceMap e.hom) (schemeSpaceMap u)
-      (schemeSpaceMap l.fibre.proj) (schemeSpaceMap b.hom) := by
-    apply IsPullback.of_horiz_isIso
-    exact ⟨by rw [← schemeSpaceMap_comp, ← schemeSpaceMap_comp, h]⟩
-  let sq' := sq.paste_horiz (CurveFamily.isPullback_schemeSpace_of_isPullback_yoneda l.fibre.cartesian)
-  refine CurveFamily.isStableCurveFamilyOfFibreGenus_of_hom B hZ (Y := A.chartFamily) ?_ A.chartFamily_stable
-  exact { baseMap := b.hom ≫ l.fieldPoint.value, totalMap := _, cartesian := by
-    simpa only [schemeSpaceMap_comp] using sq' }
+    exact ObjectProperty.hom_ext _
+      ((Category.id_comp l.fibreMap).trans (Category.comp_id l.fibreMap).symm)
+  let F := schemeSpaceFunctor B integerBase hZ
+  have sq : IsPullback (F.map e.hom) (F.map u)
+      (F.map l.fibre.proj) (F.map b.hom) := by
+    refine @IsPullback.of_horiz_isIso _ _ _ _ _ _
+      (F.map e.hom) (F.map u) (F.map l.fibre.proj) (F.map b.hom)
+      (F.mapIso e).isIso_hom (F.mapIso b).isIso_hom ?_
+    constructor
+    exact (F.map_comp e.hom l.fibre.proj).symm.trans
+      ((congrArg (fun m => F.map m) h).trans (F.map_comp u b.hom))
+  have fibreSq := CurveFamily.isPullback_schemeSpace_of_isPullback_yoneda
+    (X := A.chartFamily) (p := l.fieldPoint) l.fibre.cartesian
+  refine CurveFamily.isStableCurveFamilyOfFibreGenus_of_hom B hZ
+    (Y := A.chartFamily) ?_ A.chartFamily_stable
+  refine
+    { baseMap := b.hom ≫ l.fieldPoint.value
+      totalMap := schemeSpaceMap e.hom ≫ ObjectProperty.homMk l.fibre.toFamily
+      cartesian := ?_ }
+  change IsPullback
+    (schemeSpaceMap e.hom ≫ ObjectProperty.homMk l.fibre.toFamily)
+    (schemeSpaceMap u) A.chartFamily.toBase
+    (schemeSpaceMap (b.hom ≫ l.fieldPoint.value))
+  exact (congrArg
+    (fun k => IsPullback
+      (F.map e.hom ≫ ObjectProperty.homMk l.fibre.toFamily)
+      (F.map u) A.chartFamily.toBase k)
+    (F.map_comp b.hom l.fieldPoint.value)).mpr (sq.paste_horiz fibreSq)
+
 
 /-- The scheme at the chosen geometric lift and its object in the Stacks
 stack of all curves have equivalent pointed deformation categories. The
 comparison sends each total scheme and its special-fibre marking to the
 corresponding family of curves. -/
-theorem schemeToCurves_isEquivalence :
-    letI := l.proper_fibreMap
-    (Deformation.Examples.schemeDeformationToCurves (Λ := l.k) B hZ (Over.mk l.fibreMap)
-      l.contained l.dimension_fibre.le l.fieldPoint.toBase).IsEquivalence := by
-  let _ := l.proper_fibreMap
-  exact Deformation.Examples.schemeDeformationToCurves_isEquivalence B hZ (Over.mk l.fibreMap)
-    l.contained l.dimension_fibre.le _
+abbrev schemeToCurves_isEquivalence :=
+  @Deformation.Examples.schemeDeformationToCurves_isEquivalence
+    l.k l.k inferInstance l.field inferInstance
+    B hZ (Over.mk l.fibreMap) l.proper_fibreMap
+    l.contained l.dimension_fibre.le l.fieldPoint.toBase
 
 theorem nodal_fibreMap : IsAtWorstNodalOfRelativeDimensionOne l.fibreMap := by
   apply (Space.holdsOnEveryEtaleChart_yoneda_map_iff B integerBase hZ
@@ -4714,10 +4755,14 @@ def dualGraphFibre : SplitFibre l.fibreMap := by
     QuasiCompact.compactSpace_of_compactSpace ν
   letI : IsLocallyNoetherian (C.normalizationScheme (finite_irreducibleComponents_of_isCompact C)) :=
     LocallyOfFiniteType.isLocallyNoetherian ν
-  refine SplitFibre.ofFinite inferInstance NoetherianSpace.finite_irreducibleComponents.to_subtype
+  letI : AlgebraicGeometry.IsNoetherian (C.normalizationScheme (finite_irreducibleComponents_of_isCompact C)) := {}
+  refine SplitFibre.ofFinite (f := f) (inferInstanceAs (IsLocallyNoetherian C))
+    (AlgebraicGeometry.finite_irreducibleComponents_of_isNoetherian
+      (X := C.normalizationScheme (finite_irreducibleComponents_of_isCompact C))).to_subtype
     (finite_nodes f l.nodal_fibreMap) ?_
   intro q
-  letI : C.Over (Spec (.of l.k)) := ⟨f⟩
+  let : C.Over (Spec (.of l.k)) := ⟨f⟩
+  let : LocallyOfFiniteType (C ↘ Spec (.of l.k)) := inferInstanceAs (LocallyOfFiniteType f)
   have hnod := (CurveFamily.fibre_standing_of_isPrestableCurveFamily A.chartFamily_stable.1.1
     l.fibre.cartesian).2.2.2
   have hclosed := closed_node f l.nodal_fibreMap q
@@ -4730,12 +4775,14 @@ def dualGraphFibre : SplitFibre l.fibreMap := by
 geometric curve to deformations of the local rings of *all* its nodes (0DZP). -/
 theorem smooth_deformation_to_nodes :
     let X : Over (Spec (.of l.k)) := Over.mk l.fibreMap
+    letI : IsProper X.hom := l.proper_fibreMap
     let p : FibreNodes l.fibreMap → X.left := Subtype.val
     letI : ∀ i, Algebra l.k (X.left.presheaf.stalk (p i)) :=
       fun i => Deformation.Examples.stalkAlgebraOver X (p i)
     Deformation.IsSmooth (Deformation.Examples.localRingFunctors (Λ := l.k) X p) := by
-  letI := l.proper_fibreMap
-  letI := finite_nodes l.fibreMap l.nodal_fibreMap
+  let : IsProper (Over.mk l.fibreMap).hom := l.proper_fibreMap
+  let : Finite (FibreNodes l.fibreMap) :=
+    @finite_nodes l.k l.field _ l.fibreMap l.nodal_fibreMap l.proper_fibreMap
   exact (Deformation.Examples.isSmooth_localRingFunctors_and_chain (Λ := l.k)
     (Over.mk l.fibreMap) (fun q : FibreNodes l.fibreMap => q.val)
     l.dimension_fibre.le Subtype.val_injective (closed_node _ l.nodal_fibreMap)
@@ -4746,6 +4793,7 @@ first-order deformation of the actual geometric fibre. The source and target
 are the tangent sets of the scheme and its tuple of local rings. -/
 theorem surjective_tangent_to_nodes :
     let X : Over (Spec (.of l.k)) := Over.mk l.fibreMap
+    letI : IsProper X.hom := l.proper_fibreMap
     let p : FibreNodes l.fibreMap → X.left := Subtype.val
     letI : ∀ i, Algebra l.k (X.left.presheaf.stalk (p i)) :=
       fun i => Deformation.Examples.stalkAlgebraOver X (p i)
@@ -4756,7 +4804,8 @@ theorem surjective_tangent_to_nodes :
       (Deformation.Examples.localRingFunctors (Λ := l.k) X p)) := by
   let X : Over (Spec (.of l.k)) := Over.mk l.fibreMap
   let p : FibreNodes l.fibreMap → X.left := Subtype.val
-  letI : ∀ i, Algebra l.k (X.left.presheaf.stalk (p i)) :=
+  let : IsProper X.hom := l.proper_fibreMap
+  let : ∀ i, Algebra l.k (X.left.presheaf.stalk (p i)) :=
     fun i => Deformation.Examples.stalkAlgebraOver X (p i)
   exact ((Deformation.isSmooth_iff_differential_surjective_and_lifts
     (Deformation.Examples.isDeformationCategory_schemeDeformationCategoryProjection (Λ := l.k) X)
@@ -4789,7 +4838,7 @@ def completedNodeDifferential :=
   letI : IsProper X.hom := l.proper_fibreMap
   letI : IsLocallyNoetherian X.left := LocallyOfFiniteType.isLocallyNoetherian X.hom
   letI : ∀ i, Algebra l.k (X.left.presheaf.stalk (p i)) := fun i => stalkAlgebraOver X (p i)
-  let O := fun i => X.left.presheaf.stalk (p i)
+  let O : FibreNodes l.fibreMap → Type := fun i => X.left.presheaf.stalk (p i)
   let A₀ := schemeDeformationCategoryProjection_cofiberedInGroupoids (Λ := l.k) X
   let A₁ := isCofiberedInGroupoids_pi_ringDeformation (Λ := l.k) (k := l.k) O
   let A₂ := isCofiberedInGroupoids_pi_ringDeformation (Λ := l.k) (k := l.k)
@@ -4801,13 +4850,16 @@ def completedNodeDifferential :=
     (differential A₀ A₁ (localRingFunctors (Λ := l.k) X p))
 
 theorem surjective_completedNodeDifferential : Function.Surjective l.completedNodeDifferential := by
-  letI := l.proper_fibreMap
-  letI := finite_nodes l.fibreMap l.nodal_fibreMap
+  let X : Over (Spec (.of l.k)) := Over.mk l.fibreMap
+  let : IsProper X.hom := l.proper_fibreMap
+  let : Finite (FibreNodes l.fibreMap) :=
+    @finite_nodes l.k l.field _ l.fibreMap l.nodal_fibreMap l.proper_fibreMap
   have h := isSmooth_localRingFunctors_and_chain (Λ := l.k)
-    (Over.mk l.fibreMap) (fun q : FibreNodes l.fibreMap => q.val)
+    X (fun q : FibreNodes l.fibreMap => q.val)
     l.dimension_fibre.le Subtype.val_injective (closed_node _ l.nodal_fibreMap)
     (fun z hz => Classical.byContradiction fun h => hz ⟨⟨z, h⟩, rfl⟩)
-  exact h.2.2.2.2.surjective.comp (h.2.2.1.surjective.comp l.surjective_tangent_to_nodes)
+  exact h.2.2.2.2.surjective.comp
+    (h.2.2.1.surjective.comp l.surjective_tangent_to_nodes)
 
 /-- The tuple with independently prescribed smoothing coefficients at the
 geometric nodes, expressed using each node's chosen formal coordinates. -/
@@ -4835,21 +4887,21 @@ theorem exists_smoothing_with_coefficients (c : FibreNodes l.fibreMap → l.k) :
 deformation over the dual numbers. Its total family belongs to the Stacks
 stable subcategory of the same genus. -/
 theorem exists_stable_family_with_coefficients (c : FibreNodes l.fibreMap → l.k) :
-    let X := Over.mk l.fibreMap
-    letI := l.proper_fibreMap
+    let X : Over (Spec (.of l.k)) := Over.mk l.fibreMap
+    letI : IsProper X.hom := l.proper_fibreMap
     let p := schemeDeformationCategoryProjection (Λ := l.k) X
     let h := schemeDeformationCategoryProjection_cofiberedInGroupoids (Λ := l.k) X
     ∃ Q : p.Fiber (tangentBase l.k),
       IsStableCurveFamilyOfFibreGenus B hZ g (Q.1.curveFamily B hZ l.contained l.dimension_fibre.le) ∧
       l.completedNodeDifferential (classOf (BasedCategory.ofFunctor p) h Q) = l.prescribedSmoothing c := by
-  let _ := l.proper_fibreMap
-  let X := Over.mk l.fibreMap
+  let X : Over (Spec (.of l.k)) := Over.mk l.fibreMap
+  let : IsProper X.hom := l.proper_fibreMap
   let p := schemeDeformationCategoryProjection (Λ := l.k) X
   let h := schemeDeformationCategoryProjection_cofiberedInGroupoids (Λ := l.k) X
   obtain ⟨d, hd⟩ := l.exists_smoothing_with_coefficients c
   obtain ⟨Q, hQ⟩ := classOf_surjective (BasedCategory.ofFunctor p) h (tangentBase l.k) d
   refine ⟨Q, (stableDeformationFamily l.contained l.dimension_fibre.le l.stable_schemeFibre Q.1).property, ?_⟩
-  rw [hQ, hd]
+  exact (congrArg l.completedNodeDifferential hQ).trans hd
 
 end CompletedFibre
 
@@ -4887,8 +4939,8 @@ theorem StableOpen.smooth_over_integers {B : BigFppfSite.{0}} {hZ : B.Contains i
     apply Stack.OpenSubstack.ext
     funext x
     apply propext
-    letI := M.locus.strictlyFull
-    letI := W.strictlyFull
+    let := M.locus.strictlyFull
+    let := W.strictlyFull
     let F := E.inverse.obj x
     exact (M.locus.property.prop_iff_of_iso (E.counitIso.app x)).symm.trans
       ((M.mem_iff F).trans ((isStableCurveFamilyOfFibreGenus_iff_isStableCurveFamilyOfGenus
@@ -4927,6 +4979,7 @@ theorem StableOpen.over_smooth {B : BigFppfSite.{0}} {hZ : B.Contains integerBas
 
 section ComplexComparison
 
+
 variable (B : BigFppfSite.{0}) (hZ : B.Contains integerBase)
   (hC : B.Contains (Spec (.of ℂ))) (g : ℕ) (hg : 2 ≤ g)
 
@@ -4957,10 +5010,12 @@ theorem complexChart_smooth : Smooth (P).groupoid.objects.hom := by
   let F := a.comp H.hom
   let φ : Stack.schemeStack.{0, 1} B S.left.1 S.left.2 (P).U ⟶ X :=
     Bicategory.InducedBicategory.mkHom (Bicategory.InducedBicategory.mkHom (F.comp e₁.functor))
-  letI : a.toFunctor.IsEquivalence := by
-    letI := e₀.equiv.isEquivalence_functor
+  let : a.toFunctor.IsEquivalence := by
+    let : e₀.functor.toFunctor.IsEquivalence := e₀.equiv.isEquivalence_functor
+    let : up.toFunctor.IsEquivalence :=
+      inferInstanceAs (Stack.objectSpaceLiftUp G).toFunctor.IsEquivalence
     exact inferInstanceAs (Functor.IsEquivalence (e₀.functor.toFunctor ⋙ up.toFunctor))
-  letI : e₁.inverse.toFunctor.IsEquivalence := e₁.equiv.isEquivalence_inverse
+  let : e₁.inverse.toFunctor.IsEquivalence := e₁.equiv.isEquivalence_inverse
   let α : a.comp H.hom ≅ φ.hom.hom.comp e₁.inverse :=
     BasedNatIso.mkNatIso
       (Functor.isoWhiskerLeft F.toFunctor
@@ -4968,10 +5023,10 @@ theorem complexChart_smooth : Smooth (P).groupoid.objects.hom := by
       (fun z => e₁.unitIso.inv.isHomLift (F.w_obj z))
   have hrel := Stack.isRelativelySmooth_of_equivalences B S.left.1 S.left.2
     φ.hom H a e₁.inverse α (Stack.QuotientAtlas.isRelativelySmooth hG)
-  haveI : (Stack.spaceProperty B S.left.1 S.left.2
+  have : (Stack.spaceProperty B S.left.1 S.left.2
       (fun _ _ m => Space.IsSmooth B S.left.1 S.left.2 m)).IsStableUnderBaseChange :=
     Space.isSmooth_isStableUnderBaseChange B S.left.1 S.left.2
-  haveI : (Space.smoothMorphismProperty B S.left.1 S.left.2).IsLocalAtTarget
+  have : (Space.smoothMorphismProperty B S.left.1 S.left.2).IsLocalAtTarget
       (Space.Topology.fppf.precoverage.{0, 0} B S.left.1 S.left.2) :=
     Space.smooth_isLocalAtTarget_fppf B S.left.1 S.left.2
   have hφ : Stack.AlgebraicStacks.IsSmooth B S.left.1 S.left.2 φ :=
@@ -4985,7 +5040,8 @@ theorem complexChart_smooth : Smooth (P).groupoid.objects.hom := by
 /-- Local Noetherianity of the object scheme follows from its smoothness
 over the actual complex base. -/
 theorem complexChart_locallyNoetherian_of_smooth : IsLocallyNoetherian (P).groupoid.objects.left := by
-  let _ : IsLocallyNoetherian (Spec (.of ℂ)) := isLocallyNoetherian_Spec.mpr inferInstance
+  let : IsLocallyNoetherian (integerSiteObject B hZ hC).left.1 :=
+    (isLocallyNoetherian_Spec.mpr inferInstance : IsLocallyNoetherian (Spec (.of ℂ)))
   let _ := complexChart_smooth B hZ hC g hg
   exact LocallyOfFiniteType.isLocallyNoetherian (P).groupoid.objects.hom
 
@@ -5027,6 +5083,7 @@ theorem complexNodeChart_liftPointedFamily (Q : (P).familyChart.SchemeChart)
     rw [← Category.assoc, dualSpec_section, Category.id_comp]))
   let B₀ := base.obj T
   let B₁ := base.obj T'
+  let : IsProper (Over.mk v.left.hom).hom := ‹IsProper v.left.hom›
   let E := integerSiteObject B hZ (s.1.contains_scheme B hk)
   let f₀ : V ⟶ B₀ := integerOverMap v.left.hom
   let f₁ : E ⟶ B₁ := integerOverMap (tangentFamilyMap s)
@@ -5034,11 +5091,14 @@ theorem complexNodeChart_liftPointedFamily (Q : (P).familyChart.SchemeChart)
   let kx : B₀ ⟶ Q.base := integerOverMap x
   have hd : topologicalKrullDim V.left.1 = 1 :=
     (CurveFamily.fibre_standing_of_isPrestableCurveFamily A.universalFamily_stable.1.1 sq).2.2.1
-  let C₀ := curveFamilyOfProperFlatMorphism B hZ f₀ (inferInstanceAs (Flat v.left.hom))
-    (inferInstanceAs (IsProper v.left.hom)) (inferInstanceAs (LocallyOfFinitePresentation v.left.hom)) hd.le
-  letI := s.1.flat
-  letI := s.1.isProper_toBase
-  letI := s.1.locallyOfFinitePresentation_toBase
+  have hflat₀ : Flat v.left.hom :=
+    MorphismProperty.of_isPullback («P» := @Flat) hcart (flat Q.nodal.1.1)
+  have hfp₀ : LocallyOfFinitePresentation v.left.hom :=
+    MorphismProperty.of_isPullback («P» := @LocallyOfFinitePresentation) hcart Q.locallyFP
+  let C₀ := curveFamilyOfProperFlatMorphism B hZ f₀ hflat₀ (inferInstanceAs (IsProper v.left.hom)) hfp₀ hd.le
+  let := s.1.flat
+  let := s.1.isProper_toBase
+  let := s.1.locallyOfFinitePresentation_toBase
   have hflat : Flat (tangentFamilyMap s) := by rw [tangentFamilyMap_eq]; infer_instance
   have hprop : IsProper (tangentFamilyMap s) := by rw [tangentFamilyMap_eq]; infer_instance
   have hfp : LocallyOfFinitePresentation (tangentFamilyMap s) := by rw [tangentFamilyMap_eq]; infer_instance
@@ -5072,12 +5132,13 @@ theorem complexNodeChart_liftPointedFamily (Q : (P).familyChart.SchemeChart)
     apply L.map_injective
     change x ≫ Q.baseMap.left.hom =
       (x ≫ (Q.baseMap.left.hom ≫ (A.testBaseIso z).hom)) ≫ (A.testBaseIso z).inv
-    simp only [Category.assoc, Iso.hom_inv_id, Category.comp_id]
+    exact (A.testBaseIso z).eq_comp_inv.mpr
+      (Category.assoc x Q.baseMap.left.hom (A.testBaseIso z).hom)
   have ha : p.IsHomLift (base.map t) a := IsHomLift.of_fac' p _ _ rfl hu (by
     change kx ≫ Q.baseMap = 𝟙 _ ≫ base.map t ≫ eqToHom hu.symm
     rw [Category.id_comp, hbase])
-  letI : IsAffine T.left.1 := inferInstanceAs (IsAffine (Spec (.of k)))
-  letI : IsAffine T'.left.1 := inferInstanceAs (IsAffine (Spec (.of (DualNumber k))))
+  let : IsAffine T.left.1 := inferInstanceAs (IsAffine (Spec (.of k)))
+  let : IsAffine T'.left.1 := inferInstanceAs (IsAffine (Spec (.of (DualNumber k))))
   obtain ⟨n, hn⟩ := classifiedFamily_of_markedLift base p Y.property t i F A.toStable.w
     (StablePair.restrictToBase S Y).property ((P).liftStableFamily i hred) a d ha hd'
   have fac : spec ≫ n.hom = toChart :=
@@ -5086,8 +5147,8 @@ theorem complexNodeChart_liftPointedFamily (Q : (P).familyChart.SchemeChart)
   have mark : schemeSpaceMap j ≫ n.hom.totalMap = schemeSpaceMap q ≫ Q.toFamily :=
     congrArg CurveFamily.Hom.totalMap fac
   let _ := Space.preservesLimitsOfShape_walkingCospan_toScheme B integerBase hZ
-  letI : IsAffine B₀.left.1 := inferInstanceAs (IsAffine (Spec (.of k)))
-  letI : IsAffine B₁.left.1 := inferInstanceAs (IsAffine (Spec (.of (DualNumber k))))
+  let : IsAffine B₀.left.1 := inferInstanceAs (IsAffine (Spec (.of k)))
+  let : IsAffine B₁.left.1 := inferInstanceAs (IsAffine (Spec (.of (DualNumber k))))
   obtain ⟨a', w, ha', cart, hw⟩ := represented_marked_etale_lift
     (schemeSpaceFunctor B integerBase hZ) (i := base.map i) hred Q.etaleBase liftBase
     n.hom.cartesian Q.cartesian mark sch1.w sch0.w
@@ -5129,16 +5190,24 @@ theorem complexNodeChart_markedTests (Q : (P).familyChart.SchemeChart)
     (hdis : Pairwise (fun i j => Disjoint (W i) (W j)))
     (hc : ∀ i, IsClosedImmersion ((W i).ι ≫ pullback.snd (singularMap Q.π) V.toBase)) :
     HasMarkedSheetTests (pullback.snd (singularMap Q.π) V.toBase) W := by
-  let _ : IsLocallyNoetherian (P).U.left.1 := complexChart_locallyNoetherian_of_smooth B hZ hC g hg
-  let _ := Q.etale_toAtlas
+  have chartStalks {T X U : Scheme.{0}} (v : T ⟶ X) (a : X ⟶ U)
+      (p : U ⟶ Spec (.of ℂ)) [Etale v] [Etale a] [Smooth p] :
+      IsLocallyNoetherian T ∧ ∀ z : T, IsRegularLocalRing (T.presheaf.stalk z) := by
+    let f := v ≫ a ≫ p
+    let _ : Smooth f := inferInstanceAs (Smooth (v ≫ a ≫ p))
+    let _ : IsLocallyNoetherian (Spec (.of ℂ)) := isLocallyNoetherian_Spec.mpr inferInstance
+    exact ⟨LocallyOfFiniteType.isLocallyNoetherian f,
+      AlgebraicGeometry.isRegularLocalRing_stalk_of_smooth_over_field f⟩
+  have hU := complexChart_smooth B hZ hC g hg
+  simp only [Presentation.groupoid, Space.representedGroupoidScheme_objects] at hU
+  change Smooth (P).U.hom.hom at hU
+  let hv : Etale V.toBase := V.etale_toBase
+  obtain ⟨hV, hreg⟩ := @chartStalks V.scheme Q.base.left.1 (P).U.left.1
+    V.toBase Q.toAtlas (P).U.hom.hom hv Q.etale_toAtlas hU
+  let _ : IsLocallyNoetherian V.scheme := hV
   let _ := Q.locallyFP
-  let _ : IsLocallyNoetherian Q.base.left.1 := LocallyOfFiniteType.isLocallyNoetherian Q.toAtlas
-  let _ : IsLocallyNoetherian V.scheme := LocallyOfFiniteType.isLocallyNoetherian V.toBase
-  let _ : Smooth (P).groupoid.objects.hom := complexChart_smooth B hZ hC g hg
   apply markedSheetTests_of_arcs _ W hc
-  · intro z _
-    exact AlgebraicGeometry.isRegularLocalRing_stalk_of_smooth_over_field
-      (V.toBase ≫ Q.toAtlas ≫ (P).groupoid.objects.hom) z
+  · exact fun z _ => hreg z
   · intro i y
     let _ := hc i
     exact principal_on_separated_node_sheet Q.π V.toBase (W i)
@@ -5161,12 +5230,12 @@ from smoothness of the object scheme over the complex base. -/
 theorem complexBoundary_normalCrossings_from_nodes :
     @Stacks.Divisors.IsNormalCrossingsDivisor _ (complexChart_locallyNoetherian_of_smooth B hZ hC g hg)
       (P).divisor := by
-  let _ : IsLocallyNoetherian (P).U.left.1 := complexChart_locallyNoetherian_of_smooth B hZ hC g hg
-  let _ := (P).divisor_reduced
-  apply crossings_of_nodeCharts
+  let : IsLocallyNoetherian (P).familyChart.U.left.1 := complexChart_locallyNoetherian_of_smooth B hZ hC g hg
+  let : IsReduced (P).divisor.subscheme := (P).divisor_reduced
+  apply crossings_of_nodeCharts (P).divisor
   intro y
   obtain ⟨Q, v, hv⟩ := (P).familyChart.exists_schemeChart ((P).divisor.subschemeι y)
-  let _ := Q.etale_toAtlas
+  let : Etale Q.toAtlas := Q.etale_toAtlas
   obtain ⟨V, _, W, hcov, _, hc, ht⟩ := complexNodeCharts_transverse B hZ hC g hg Q v
   refine ⟨V.scheme, V.toBase ≫ Q.toAtlas, inferInstance,
     ⟨V.point, (congrArg Q.toAtlas V.map_point).trans hv⟩, ?_⟩
@@ -5175,8 +5244,13 @@ theorem complexBoundary_normalCrossings_from_nodes :
     Scheme.IdealSheafData.support_comap, Scheme.IdealSheafData.support_comap]
   rfl
 
-local notation "A" => (P).toBoundaryAtlas hg (complexChart_locallyNoetherian_of_smooth B hZ hC g hg)
-  (complexBoundary_normalCrossings_from_nodes B hZ hC g hg)
+/-- The unmarked atlas with its boundary given by the node equations. -/
+def complexBoundaryAtlas : Moduli.CGP.DeltaG.StableCurveBoundaryAtlas B hZ
+    (integerSiteObject B hZ hC) g :=
+  (P).toBoundaryAtlas hg (complexChart_locallyNoetherian_of_smooth B hZ hC g hg)
+    (complexBoundary_normalCrossings_from_nodes B hZ hC g hg)
+
+local notation "A" => complexBoundaryAtlas B hZ hC g hg
 
 /-- Compare the scheme fibre chosen by the official stable-stack definition
 with a scheme chart of its universal family, at the given geometric point.
@@ -5189,11 +5263,12 @@ theorem geometricFibreChart {I : Labelsᵒᵖ} {x : (A).Tuple I} (l : (A).Geomet
       IsPullback q.left.hom l.fibreMap Q.π v.left.hom := by
   let e := (P).familyChart.testBaseIso (Over.mk (𝟙 (P).U))
   have hm : l.fieldPoint.value.left.hom ≫ e.hom = l.toChart := by
-    change (l.toChart ≫ eqToHom _) ≫ e.hom = l.toChart
-    simp only [e, FamilyChart.testBaseIso, Functor.mapIso_hom, eqToIso.hom,
-      eqToHom_map, Category.assoc, eqToHom_trans, eqToHom_refl, Category.comp_id]
+    have hbase := Functor.congr_obj (P).familyChart.family_over (Over.mk (𝟙 (P).U))
+    have he := (eqToHom_map (BigFppfOver.toScheme B integerBase hZ) hbase.symm).symm
+    exact e.eq_comp_inv.mp (congrArg (l.toChart ≫ ·) he)
   obtain ⟨Q, hQ⟩ := (P).familyChart.exists_schemeChart (l.toChart default)
-  let _ := Q.etale_toAtlas
+  let : Etale Q.toAtlas := Q.etale_toAtlas
+  let : LocallyOfFiniteType Q.toAtlas := Q.locallyOfFiniteType_toAtlas
   obtain ⟨v, hv⟩ := lift_geometricPoint_of_mem_range Q.toAtlas l.toChart hQ
   let v' : l.fieldPoint.siteObject ⟶ Q.base := Over.homMk
     (⟨v⟩ : l.fieldPoint.siteObject.left ⟶ Q.base.left)
@@ -5219,9 +5294,10 @@ theorem complexNodeSheets_smoothable (Q : (P).familyChart.SchemeChart) :
 map to the same irreducible component of the boundary. -/
 theorem complexNodeIncidence_normal (Q : (P).familyChart.SchemeChart) :
     IsNormal (relativeSingularIdeal Q.π).subscheme := by
-  let _ : IsLocallyNoetherian (P).U.left.1 := complexChart_locallyNoetherian_of_smooth B hZ hC g hg
-  let _ := Q.etale_toAtlas
-  let _ : IsLocallyNoetherian Q.base.left.1 := LocallyOfFiniteType.isLocallyNoetherian Q.toAtlas
+  let _ : IsLocallyNoetherian Q.base.left.1 :=
+    @LocallyOfFiniteType.isLocallyNoetherian Q.base.left.1 (P).familyChart.U.left.1
+      Q.toAtlas Q.locallyOfFiniteType_toAtlas
+      (complexChart_locallyNoetherian_of_smooth B hZ hC g hg)
   let _ := Q.proper
   let _ := finite_singularMap Q.π Q.nodal
   let _ : IsLocallyNoetherian (relativeSingularIdeal Q.π).subscheme :=
@@ -5232,26 +5308,31 @@ theorem complexNodeIncidence_normal (Q : (P).familyChart.SchemeChart) :
 distinguished node; its target is the reduced nonsmooth locus on the chart. -/
 def complexIncidenceToDivisor (Q : (P).familyChart.SchemeChart) :
     (relativeSingularIdeal Q.π).subscheme ⟶ ((P).divisor.comap Q.toAtlas).subscheme := by
-  let _ : IsLocallyNoetherian (P).U.left.1 := complexChart_locallyNoetherian_of_smooth B hZ hC g hg
-  let _ := (P).divisor_reduced
-  let _ := Q.etale_toAtlas
-  let _ := (P).divisor.isReduced_subscheme_comap_of_smooth Q.toAtlas inferInstance
+  letI : IsLocallyNoetherian (P).familyChart.U.left.1 := complexChart_locallyNoetherian_of_smooth B hZ hC g hg
+  letI : IsReduced (P).divisor.subscheme := (P).divisor_reduced
+  letI : Etale Q.toAtlas := Q.etale_toAtlas
+  letI : IsReduced ((P).divisor.comap Q.toAtlas).subscheme :=
+    (P).divisor.isReduced_subscheme_comap_of_smooth Q.toAtlas inferInstance
   let _ := complexNodeIncidence_normal B hZ hC g hg Q
-  exact incidenceToDivisor _ _ Q.boundary_support.symm
+  exact incidenceToDivisor ((P).divisor.comap Q.toAtlas) (singularMap Q.π) Q.boundary_support.symm
 
 /-- The one-node locus contains the generic points of the reduced boundary
 and of the incidence with one distinguished node. -/
 theorem complexNodeIncidence_genericOne (Q : (P).familyChart.SchemeChart) :
     HasGenericSingleNode (complexIncidenceToDivisor B hZ hC g hg Q) := by
-  let _ : IsLocallyNoetherian (P).U.left.1 := complexChart_locallyNoetherian_of_smooth B hZ hC g hg
-  let _ := Q.etale_toAtlas
-  let _ := (P).divisor_reduced
-  let _ := (P).divisor.isReduced_subscheme_comap_of_smooth Q.toAtlas inferInstance
+  let : IsLocallyNoetherian (P).familyChart.U.left.1 := complexChart_locallyNoetherian_of_smooth B hZ hC g hg
+  let : Etale Q.toAtlas := Q.etale_toAtlas
+  let : IsReduced (P).divisor.subscheme := (P).divisor_reduced
+  let : IsReduced ((P).divisor.comap Q.toAtlas).subscheme :=
+    (P).divisor.isReduced_subscheme_comap_of_smooth Q.toAtlas inferInstance
   let _ := complexNodeIncidence_normal B hZ hC g hg Q
   let _ := Q.proper
   let _ := finite_singularMap Q.π Q.nodal
   let _ : Unramified (singularMap Q.π) := Q.nodal.2
-  apply genericSingle_of_unique_over_generic _ _ Q.boundary_support.symm
+  change HasGenericSingleNode (incidenceToDivisor ((P).divisor.comap Q.toAtlas)
+    (singularMap Q.π) Q.boundary_support.symm)
+  apply genericSingle_of_unique_over_generic ((P).divisor.comap Q.toAtlas)
+    (singularMap Q.π) Q.boundary_support.symm
   intro x hx
   apply (mem_atMostOneNodeOpen_iff _ _).mpr
   intro k _ _ a b hab ha
@@ -5263,11 +5344,16 @@ node incidence on an étale chart of its universal stable curve. -/
 theorem complexNodeIncidence_cartesian (Q : (P).familyChart.SchemeChart) :
     ∃ j : (relativeSingularIdeal Q.π).subscheme ⟶ _,
       IsPullback j (singularMap Q.π) (A).branchMap Q.toAtlas := by
-  let _ : IsLocallyNoetherian (P).U.left.1 := complexChart_locallyNoetherian_of_smooth B hZ hC g hg
-  let _ := Q.etale_toAtlas
-  let _ : IsLocallyNoetherian Q.base.left.1 := LocallyOfFiniteType.isLocallyNoetherian Q.toAtlas
-  let _ := (P).divisor_reduced
-  let _ := (P).divisor.isReduced_subscheme_comap_of_smooth Q.toAtlas inferInstance
+  let : IsLocallyNoetherian (P).familyChart.U.left.1 := complexChart_locallyNoetherian_of_smooth B hZ hC g hg
+  let : Etale Q.toAtlas := Q.etale_toAtlas
+  let : LocallyOfFiniteType Q.toAtlas := Q.locallyOfFiniteType_toAtlas
+  let _ : IsLocallyNoetherian Q.base.left.1 :=
+    @LocallyOfFiniteType.isLocallyNoetherian Q.base.left.1 (P).familyChart.U.left.1
+      Q.toAtlas Q.locallyOfFiniteType_toAtlas
+      (complexChart_locallyNoetherian_of_smooth B hZ hC g hg)
+  let : IsReduced (P).divisor.subscheme := (P).divisor_reduced
+  let : IsReduced ((P).divisor.comap Q.toAtlas).subscheme :=
+    (P).divisor.isReduced_subscheme_comap_of_smooth Q.toAtlas inferInstance
   let _ := Q.proper
   let _ := finite_singularMap Q.π Q.nodal
   let _ : Unramified (singularMap Q.π) := Q.nodal.2
@@ -5291,13 +5377,13 @@ theorem complexNodeToBranch_natural (Q R : (P).familyChart.SchemeChart)
     (k : (relativeSingularIdeal R.π).subscheme ⟶ (relativeSingularIdeal Q.π).subscheme)
     (hk : k ≫ singularMap Q.π ≫ Q.toAtlas = singularMap R.π ≫ R.toAtlas) :
     k ≫ complexNodeToBranch B hZ hC g hg Q = complexNodeToBranch B hZ hC g hg R := by
-  let _ : IsLocallyNoetherian (P).U.left.1 := complexChart_locallyNoetherian_of_smooth B hZ hC g hg
-  let _ := R.etale_toAtlas
+  let : IsLocallyNoetherian (P).familyChart.U.left.1 := complexChart_locallyNoetherian_of_smooth B hZ hC g hg
+  let : Etale R.toAtlas := R.etale_toAtlas
   let _ := complexNodeIncidence_normal B hZ hC g hg R
-  apply normalizedBranchMap_unique (P).divisor R.toAtlas (singularMap R.π)
+  exact normalizedBranchMap_unique (P).divisor R.toAtlas (singularMap R.π)
     (complexNodeToBranch_cartesian B hZ hC g hg R)
-  exact (Category.assoc _ _ _).trans ((congrArg (k ≫ ·)
-    (complexNodeToBranch_cartesian B hZ hC g hg Q).w).trans hk)
+    ((Category.assoc _ _ _).trans ((congrArg (k ≫ ·)
+      (complexNodeToBranch_cartesian B hZ hC g hg Q).w).trans hk))
 
 /-- Over a field, a lift to the normalized boundary is a node of the
 specific geometric curve classified by that field point. The comparison
@@ -5352,95 +5438,28 @@ theorem fibreGraph_connected {I : Labelsᵒᵖ} {x : (A).Tuple I} (l : (A).Geome
   let _ : IsLocallyNoetherian (Spec (.of l.k)) := isLocallyNoetherian_Spec.mpr inferInstance
   exact joined_split_fibre l.dualGraphFibre
 
-/-- The normalization exact sequence counts a nonseparating node once
-in the arithmetic genus and a separating node once as well. -/
-theorem fibreGraph_genus {I : Labelsᵒᵖ} {x : (A).Tuple I} (l : (A).GeometricLift I x) :
-    l.dualGraphFibre.graph.HasGenus (genus l.fibreMap) := by
-  -- The quotient of the normalization sheaf by the structure sheaf
-  -- has one copy of the residue field per geometric node.
-  sorry
-
-/-- The Stacks stability condition on components, with both flags of each
-loop counted in the valence. -/
-theorem fibreGraph_stability {I : Labelsᵒᵖ} {x : (A).Tuple I} (l : (A).GeometricLift I x) :
-    ∀ v, 3 ≤ 2 * l.dualGraphFibre.weight v + l.dualGraphFibre.graph.valence v := by
-  -- Apply stability on each normalized component with all its node flags.
-  sorry
-
-theorem complexFibreGraph_stable {I : Labelsᵒᵖ} {x : (A).Tuple I} (l : (A).GeometricLift I x) :
-    l.dualGraphFibre.StableOfGenus g := by
-  let _ := l.dualGraphFibre.locallyNoetherian
-  refine ⟨positive_normalization_components l.dualGraphFibre.vertices l.dimension_fibre,
-    fibreGraph_connected B hZ hC g hg l, ?_, fibreGraph_stability B hZ hC g hg l⟩
-  simpa only [l.fibreMap_genus] using fibreGraph_genus B hZ hC g hg l
-
-/-- The pointwise rule. Vertices are components of the normalized fibre.
-Edges are its nodes and the ordered tuple labels the corresponding actual nodes. -/
-def complexPointModel (I : Labelsᵒᵖ) (x : (A).Tuple I) : (A).PointModel I x where
-  lift := (A).geometricLift I x
-  splitFibre := ((A).geometricLift I x).dualGraphFibre
-  stable := complexFibreGraph_stable B hZ hC g hg _
-  incidence := complexFibreIncidence B hZ hC g hg _
-
-local notation "model" => complexPointModel B hZ hC g hg
-
-/-- Reading an edge label in the pointwise graph recovers the node selected
-by that branch in the original Stacks curve. -/
-theorem complexPointModel_node_at_label (I : Labelsᵒᵖ) (x : (A).Tuple I) (i : Fin I.unop.card) :
-    let l := (A).geometricLift I x
-    l.dualGraphFibre.nodes ((model I x).marked.label i) = complexLabelledNodes B hZ hC g hg l i := by
-  let l := (A).geometricLift I x
-  change l.dualGraphFibre.nodes (l.dualGraphFibre.nodes.symm _) = _
-  exact l.dualGraphFibre.nodes.apply_symm_apply _
-
-/-- Specialization on an ordered-branch chart. A nearby fibre contracts
-only unlabelled edges, adding their cycle genera to the vertex weights. -/
-theorem complexPointModel_smoothing (I : Labelsᵒᵖ) (x : (A).Tuple I) :
-    ∃ W : Set ((A).Tuple I), IsOpen W ∧ x ∈ W ∧
-      ∀ y ∈ W, Contracts (model I x).marked (model I y).marked := by
-  -- Partially normalize along the persistent labelled sections. On a
-  -- connected piece the arithmetic genus is constant in this proper flat
-  -- family. The remaining nodes give exactly the contracted edges.
-  sorry
-
-/-- A face forgets some labels. Independent choices of algebraic closures
-and scheme representatives preserve the full marked fibre up to isomorphism. -/
-theorem complexPointModel_forget {I J : Labelsᵒᵖ} (u : I ⟶ J) (x : (A).Tuple I) :
-    Nonempty (MarkedIso (Marked.restrict u.unop (model I x).marked)
-      (model J (((BoundaryComplex.branchSpaces (A).branchMap).map u) x)).marked) := by
-  -- Use GeometricLift.selectedBranches_restrict, compare closures over a
-  -- common algebraically closed field and use the relative normalization square.
-  sorry
-
-/-- The two maps of the stack groupoid induce the same labelled dual graph. -/
-theorem complexPointModel_overlap (I : Labelsᵒᵖ)
-    (r : (BoundaryComplex.branchSpaces (A).overlapMap).obj I) :
-    ∃ x y : (A).Tuple I,
-      (A).sourceMap.app I (ConnectedComponents.mk r) = ConnectedComponents.mk x ∧
-      (A).targetMap.app I (ConnectedComponents.mk r) = ConnectedComponents.mk y ∧
-      Nonempty (MarkedIso (model I x).marked (model I y).marked) := by
-  -- The groupoid arrow identifies the two actual stable families; the
-  -- pullback square for the node incidence identifies each of its labels.
-  sorry
-
-/-- The forward comparison data for the actual complex Stacks pair. -/
-def complexForwardData : (A).ForwardData where
-  model := complexPointModel B hZ hC g hg
-  smoothing := complexPointModel_smoothing B hZ hC g hg
-  forget := complexPointModel_forget B hZ hC g hg
-  overlap := complexPointModel_overlap B hZ hC g hg
-
-/-- From the boundary complex of the smooth locus in the official stable
-stack over ℂ to the combinatorial symmetric delta complex of weighted graphs.
-The geometric lemmas still admitted in this file are prerequisites of this map. -/
-def toDeltaGComplex : (complexBoundaryAtlas B hZ hC g hg).boundary ⟶ Moduli.CGP.DeltaG g :=
-  (A).toDeltaG (complexForwardData B hZ hC g hg)
-
-/-- Value of the map on an ordered tuple of branches, in every degree. -/
-@[simp] theorem toDeltaGComplex_on_tuple (I : Labelsᵒᵖ) (x : (A).Tuple I) :
-    (toDeltaGComplex B hZ hC g hg).app I ((A).boundaryClass I x) =
-      Quot.mk _ (model I x).marked :=
-  (A).toDeltaG_on_tuple (complexForwardData B hZ hC g hg) I x
-
 end ComplexComparison
+
+/-- The node sheets cover exactly the boundary of the chosen Stacks presentation
+of the stable-curve stack over ℂ. The chart, the nodes and their immersions are
+all supplied by the conclusion. This theorem only uses local Noetherianity of
+the pre-existing atlas; it does not use its normal-crossings assertion. -/
+theorem complexBoundary_branchCharts (B : BigFppfSite.{0}) (hZ : B.Contains integerBase)
+    (hC : B.Contains (Spec (CommRingCat.of ℂ))) (g : ℕ) (hg : 2 ≤ g) :
+    let P := complexPresentation B hZ hC g hg
+    ∀ u : P.U.left.1, ∃ (Q : P.familyChart.SchemeChart) (v : Q.base.left.1),
+      Q.toAtlas v = u ∧ ∃ (V : EtaleNeighborhood Q.base.left.1 v) (n : ℕ)
+        (W : Fin n → (pullback (singularMap Q.π) V.toBase).Opens),
+        sSup (Set.range W) = ⊤ ∧ Pairwise (fun i j => Disjoint (W i) (W j)) ∧
+        (∀ i, IsClosedImmersion ((W i).ι ≫ pullback.snd (singularMap Q.π) V.toBase)) ∧
+        ((P.divisor.comap (V.toBase ≫ Q.toAtlas)).support : Set _) =
+          ⋃ i, Set.range ((W i).ι ≫ pullback.snd (singularMap Q.π) V.toBase) := by
+  intro P
+  let : IsLocallyNoetherian P.familyChart.U.left.1 := complexChart_locallyNoetherian_of_smooth B hZ hC g hg
+  intro u
+  obtain ⟨Q, v, hv⟩ := P.familyChart.exists_schemeChart u
+  exact ⟨Q, v, hv, Q.boundary_sheets v⟩
+
 end Moduli.Curves.BoundaryAtlas
+
+end
