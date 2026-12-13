@@ -62,7 +62,6 @@ def point (X : StableObject B hZ g n)
     (hs : s ≫ (family X).curve.toBase = 𝟙 _) :
     (universalCurve B hZ g n).val.obj := by
   refine ⟨appendSection (family X) s hs, ?_⟩
-  change Pointed.IsStable g (forgetLast (appendSection (family X) s hs))
   rw [forgetLast_appendSection]
   exact X.property
 
@@ -70,7 +69,7 @@ def point (X : StableObject B hZ g n)
 into the old one. -/
 private theorem finite_new_aut (Y : Pointed.Family B hZ (n + 1))
     (h : Finite (forgetLast Y).VerticalAut) : Finite Y.VerticalAut := by
-  letI := h
+  let := h
   let F : Pointed.Family B hZ (n + 1) ⥤ Pointed.Family B hZ n :=
     { obj := forgetLast
       map := forgetLastMap
@@ -106,14 +105,15 @@ theorem unique_model_point {X : StableObject B hZ g n} (Q : Model X)
   let l := Q.square.lift s (F.map b) hs
   refine ⟨F.preimage l, ⟨?_, ?_⟩, ?_⟩
   · change F.map (F.preimage l) ≫ Q.toCurve = s
-    rw [F.map_preimage]
+    erw [F.map_preimage]
     exact Q.square.lift_fst s (F.map b) hs
   · apply F.map_injective
-    rw [F.map_comp, F.map_preimage]
+    rw [F.map_comp]
+    erw [F.map_preimage]
     exact Q.square.lift_snd s (F.map b) hs
   · rintro t ⟨ht, hb⟩
     apply F.map_injective
-    rw [F.map_preimage]
+    erw [F.map_preimage]
     apply Q.square.hom_ext
     · exact ht.trans (Q.square.lift_fst s (F.map b) hs).symm
     · change F.map t ≫ F.map Q.projection = l ≫ F.map Q.projection

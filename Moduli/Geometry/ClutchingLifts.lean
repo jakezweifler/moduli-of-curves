@@ -48,16 +48,18 @@ structure Neighbourhood (F : StablePinching B hZ hC M)
   U : BigFppfOver B (Spec (.of ℂ)) hC
   π : U ⟶ F.Q.base
   op : IsOpenMap π.left.hom
+  lfp : LocallyOfFinitePresentation π.left.hom
   hit : ∃ u, π.left.hom u = t
   lift : A.presentation.Lift (F.Q.object F.stable) π
   localTuple : F.input.LocalTuple C h I F.nodes lift
 
 theorem exists_neighbourhood (t : F.P.product) :
     Nonempty (F.Neighbourhood C h t) := by
-  obtain ⟨E,_,op,cover,lifts⟩ := F.input.exists_tuple_cover C h I F.nodes
+  obtain ⟨E,hE,op,cover,lifts⟩ := F.input.exists_tuple_cover C h I F.nodes
   obtain ⟨i,hi⟩ := cover t
   obtain ⟨l,⟨L⟩⟩ := lifts i
-  exact ⟨⟨E.X i,E.f i,op i,hi,l,L⟩⟩
+  have hE' : B.IsCovering ⟨F.Q.base.left, E.map (Over.forget (B.obj hC))⟩ := hE
+  exact ⟨⟨E.X i,E.f i,op i,(B.fppfCovering hE').lfp i,hi,l,L⟩⟩
 
 def neighbourhood (t : F.P.product) : F.Neighbourhood C h t :=
   Classical.choice (F.exists_neighbourhood C h t)
